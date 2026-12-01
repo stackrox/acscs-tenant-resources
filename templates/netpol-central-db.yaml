@@ -13,10 +13,10 @@ spec:
     - Ingress
     - Egress
   ingress:
-    - from:  # Allow ingress from central
+    - from:  # Allow ingress from Central and its worker
         - podSelector:
             matchExpressions:
-              - { key: app, operator: In, values: [central] }
+              - { key: app, operator: In, values: [central, central-worker] }
       ports:
         - port: 5432
           protocol: TCP

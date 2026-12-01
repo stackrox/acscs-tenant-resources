@@ -1,0 +1,125 @@
+suite: central-worker network policy
+templates:
+  - templates/netpol-central-worker.yaml
+
+tests:
+  - it: should select only the worker in the tenant namespace
+    release:
+      namespace: example-tenant
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: metadata.name
+          value: tenant-central-worker
+      - equal:
+          path: metadata.namespace
+          value: example-tenant
+      - equal:
+          path: spec.podSelector
+          value:
+            matchLabels:
+              app: central-worker
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+
+  - it: should allow only monitoring ingress and not expose the health server
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchExpressions:
+                      - key: kubernetes.io/metadata.name
+                        operator: In
+                        values: [rhacs-observability, openshift-monitoring]
+              ports:
+                - port: 9090
+                  protocol: TCP
+                - port: 9091
+                  protocol: TCP
+
+  - it: should allow PostgreSQL access to configured RDS and same-namespace local database
+    set:
+      centralRdsCidrBlock: 10.42.0.0/16
+    asserts:
+      - equal:
+          path: spec.egress[0]
+          value:
+            to:
+              - ipBlock:
+                  cidr: 10.42.0.0/16
+              - podSelector:
+                  matchLabels:
+                    app: central-db
+            ports:
+              - port: 5432
+                protocol: TCP
+
+  - it: should restrict internal egress to database email delivery and monitoring setup
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: rhacs
+                podSelector:
+                  matchLabels:
+                    app: emailsender
+            ports:
+              - port: 8080
+                protocol: TCP
+              - port: 443
+                protocol: TCP
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: openshift-kube-apiserver
+                podSelector:
+                  matchLabels:
+                    app: openshift-kube-apiserver
+            ports:
+              - port: 443
+                protocol: TCP
+              - port: 6443
+                protocol: TCP
+
+  - it: should exclude local IPv4 and IPv6 networks from public notification egress
+    asserts:
+      - lengthEqual:
+          path: spec.egress[3].to
+          count: 2
+      - equal:
+          path: spec.egress[3].to[0].ipBlock.cidr
+          value: 0.0.0.0/0
+      - equal:
+          path: spec.egress[3].to[0].ipBlock.except
+          value:
+            - 0.0.0.0/8
+            - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+      - equal:
+          path: spec.egress[3].to[1].ipBlock.cidr
+          value: ::/0
+      - equal:
+          path: spec.egress[3].to[1].ipBlock.except
+          value:
+            - fc00::/7
+            - fe80::/10
+      - notExists:
+          path: spec.egress[3].ports

@@ -1,0 +1,19 @@
+suite: central database network policy
+templates:
+  - templates/netpol-central-db.yaml
+
+tests:
+  - it: should allow PostgreSQL ingress from Central and its worker in the same namespace
+    asserts:
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - podSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: [central, central-worker]
+            ports:
+              - port: 5432
+                protocol: TCP
