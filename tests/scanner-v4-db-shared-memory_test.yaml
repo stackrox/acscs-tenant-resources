@@ -1,0 +1,140 @@
+suite: scanner-v4-db shared memory
+templates:
+  - templates/central-cr.yaml
+
+tests:
+  - it: should append exactly one shared-memory patch to the existing DB overlay
+    set:
+      scannerV4Enabled: true
+      scannerV4DbSharedMemorySizeLimit: 2Gi
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 4
+      - equal:
+          path: spec.overlays[?(@.name == "scanner-v4-db")]
+          value:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: scanner-v4-db
+            patches:
+              - path: spec.template.spec.containers[name:db].resources.limits.cpu
+                value: null
+              - path: spec.template.spec.containers[name:cert-watcher].resources.limits.cpu
+                value: null
+              - path: spec.template.spec.initContainers[name:init-db].resources.limits.cpu
+                value: null
+              - path: spec.template.metadata.annotations.openshift\.io/required-scc
+                value: nonroot-v2
+              - path: spec.template.spec.volumes[name:shared-memory].emptyDir.sizeLimit
+                value: "2Gi"
+
+  - it: should preserve the operator default when the value is unset
+    set:
+      scannerV4Enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          count: 4
+      - notContains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.volumes[name:shared-memory].emptyDir.sizeLimit
+          any: true
+
+  - it: should preserve the operator default when the value is explicitly empty
+    set:
+      scannerV4Enabled: true
+      scannerV4DbSharedMemorySizeLimit: ""
+    asserts:
+      - lengthEqual:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          count: 4
+      - notContains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.volumes[name:shared-memory].emptyDir.sizeLimit
+          any: true
+
+  - it: should not add Scanner V4 overlays when Scanner V4 is disabled
+    set:
+      scannerV4Enabled: false
+      scannerV4DbSharedMemorySizeLimit: 2Gi
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 1
+      - notContains:
+          path: spec.overlays
+          content:
+            name: scanner-v4-db
+          any: true
+      - equal:
+          path: spec.scannerV4.scannerComponent
+          value: Disabled
+
+  - it: should preserve DB customizations and native memory resources
+    set:
+      scannerV4Enabled: true
+      scannerV4DbSharedMemorySizeLimit: 2Gi
+      scannerV4DbPriority: 10
+      scannerV4IndexerAffinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+      scannerV4DbResources:
+        requests:
+          cpu: 250m
+          memory: 6Gi
+        limits:
+          cpu: "2"
+          memory: 8Gi
+    asserts:
+      - equal:
+          path: spec.scannerV4.db.resources
+          value:
+            requests:
+              cpu: 250m
+              memory: 6Gi
+            limits:
+              cpu: "2"
+              memory: 8Gi
+      - lengthEqual:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          count: 7
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.containers[name:db].resources.limits.cpu
+            value: null
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.containers[name:cert-watcher].resources.limits.cpu
+            value: null
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.initContainers[name:init-db].resources.limits.cpu
+            value: null
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.affinity
+            value: |
+              nodeAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution: []
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.priorityClassName
+            value: '"NAMESPACE-scanner-v4-db-10"'
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.metadata.annotations.openshift\.io/required-scc
+            value: nonroot-v2
+      - contains:
+          path: spec.overlays[?(@.name == "scanner-v4-db")].patches
+          content:
+            path: spec.template.spec.volumes[name:shared-memory].emptyDir.sizeLimit
+            value: "2Gi"

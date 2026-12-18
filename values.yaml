@@ -123,6 +123,7 @@ scannerV4DbResources: # Scanner V4 db resources
     cpu: "100m"
     memory: "4Gi"
 scannerV4DbVolumeSize: "" # empty string uses the default value set by central CRD
+scannerV4DbSharedMemorySizeLimit: "" # empty string preserves the operator's shared-memory size
 scannerV4DbTolerations:
   - key: "node.kubernetes.io/not-ready"
     operator: "Exists"

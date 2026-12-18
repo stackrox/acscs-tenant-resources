@@ -18,14 +18,17 @@ helm unittest .
 pre-commit run --all-files
 ```
 
-Use Helm 3 and helm-unittest v1.0.3, matching CI. See `README.md` for setup.
 Add regression tests for template or value behavior changes.
+Use Helm and helm-unittest, matching CI. Locally, use `helm` from `PATH` and reuse installed tools.
 
 ## Working rules
 
 - Preserve chart name `tenant-resources`, helper names, labels, and the values
   interface unless an intentional migration includes fleetshard-sync changes.
 - Edit chart sources, not generated tenant manifests.
+- Do not update `README.md` for every chart or value change. Keep configuration
+  details in `values.yaml` comments; change the README only when explicitly
+  requested or when its existing setup or usage instructions become incorrect.
 - Never commit tenant identifiers from real environments, credentials, tokens,
   private certificates, rendered production values, or private runbooks.
 - Secret values are injected at runtime; keep fixtures synthetic.
