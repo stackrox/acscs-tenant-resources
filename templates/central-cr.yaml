@@ -334,4 +334,14 @@ spec:
           value: {{ . | quote }}
         {{- end }}
 
+    {{- with .Values.scannerV4DbPostgresConfig }}
+    - apiVersion: v1
+      kind: ConfigMap
+      name: scanner-v4-db-config
+      patches:
+        - path: data.postgresql\.conf
+          # Quote rather than chomp a block scalar so trailing newlines are preserved too.
+          verbatim: {{ . | quote }}
+    {{- end }}
+
     {{ end }}

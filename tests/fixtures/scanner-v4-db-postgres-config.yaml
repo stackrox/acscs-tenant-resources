@@ -1,0 +1,46 @@
+# Synthetic complete configuration for rendering tests, NOT deployable defaults or tuning advice.
+scannerV4Enabled: true
+scannerV4DbPostgresConfig: | # pragma: allowlist secret
+  # Synthetic full-file tuning experiment: shared_buffers changed, other settings retained.
+  hba_file = '/etc/stackrox.d/config/pg_hba.conf'
+  listen_addresses = '*'
+  max_connections = 120
+  password_encryption = 'scram-sha-256'
+  ssl = on
+  ssl_ca_file = '/run/secrets/stackrox.io/certs/root.crt'
+  ssl_cert_file = '/run/secrets/stackrox.io/certs/server.crt'
+  ssl_key_file = '/run/secrets/stackrox.io/certs/server.key'
+
+  shared_buffers = '3GB' # changed from 750MB
+  work_mem = '4MB'
+  maintenance_work_mem = '64MB'
+  autovacuum_work_mem = '96MB'
+  dynamic_shared_memory_type = 'posix'
+  max_wal_size = '2GB'
+  min_wal_size = '64MB'
+  autovacuum_max_workers = 3
+
+  log_min_duration_statement = '2min'
+  log_autovacuum_min_duration = '1s'
+  log_checkpoints = on
+  log_connections = on
+  log_disconnections = on
+  log_lock_waits = on
+  log_parameter_max_length = 0
+  log_temp_files = 2048
+  log_timezone = 'UTC'
+  log_line_prefix = '%m [%p] user=%u db=%d ' # Quotes: "literal"; backslashes: \path\\segment
+  datestyle = 'iso, dmy'
+  timezone = 'UTC'
+  lc_messages = 'C'
+  lc_monetary = 'C'
+  lc_numeric = 'C'
+  lc_time = 'C'
+  default_text_search_config = 'pg_catalog.simple'
+  shared_preload_libraries = 'pg_stat_statements'
+scannerV4DbResources:
+  requests:
+    cpu: 250m
+    memory: 12Gi
+  limits:
+    memory: 12Gi

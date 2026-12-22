@@ -1,0 +1,3 @@
+# Synthetic whitespace edge case, with several trailing newlines.
+scannerV4Enabled: true
+scannerV4DbPostgresConfig: "# comment with \"quotes\" and \\backslashes\\\\\n  shared_buffers = '1GB'\n\n\n"
