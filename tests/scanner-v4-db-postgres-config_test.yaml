@@ -1,0 +1,206 @@
+suite: scanner-v4-db PostgreSQL configuration
+templates:
+  - templates/central-cr.yaml
+
+tests:
+  - it: should leave operator configuration unchanged when unset
+    set:
+      scannerV4Enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 4
+      - notContains:
+          path: spec.overlays
+          content:
+            name: scanner-v4-db-config
+          any: true
+
+  - it: should leave operator configuration unchanged when explicitly empty
+    set:
+      scannerV4Enabled: true
+      scannerV4DbPostgresConfig: ""
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 4
+      - notContains:
+          path: spec.overlays
+          content:
+            name: scanner-v4-db-config
+          any: true
+
+  - it: should omit all Scanner V4 overlays when disabled even with both DB overrides
+    values:
+      - fixtures/scanner-v4-db-postgres-config.yaml
+    set:
+      scannerV4Enabled: false
+      scannerV4DbSharedMemorySizeLimit: 2Gi
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 1
+      - equal:
+          path: spec.overlays[0].name
+          value: central
+      - equal:
+          path: spec.scannerV4.scannerComponent
+          value: Disabled
+
+  - it: should append exactly one ConfigMap overlay replacing only the complete PostgreSQL file
+    values:
+      - fixtures/scanner-v4-db-postgres-config.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 5
+      # Full object equality ensures one patch, escaped key, verbatim (not value),
+      # and no pg_hba.conf mutation. Exact string equality includes the final newline.
+      - equal:
+          path: spec.overlays[4]
+          value:
+            apiVersion: v1
+            kind: ConfigMap
+            name: scanner-v4-db-config
+            patches:
+              - path: data.postgresql\.conf
+                verbatim: | # pragma: allowlist secret
+                  # Synthetic full-file tuning experiment: shared_buffers changed, other settings retained.
+                  hba_file = '/etc/stackrox.d/config/pg_hba.conf'
+                  listen_addresses = '*'
+                  max_connections = 120
+                  password_encryption = 'scram-sha-256'
+                  ssl = on
+                  ssl_ca_file = '/run/secrets/stackrox.io/certs/root.crt'
+                  ssl_cert_file = '/run/secrets/stackrox.io/certs/server.crt'
+                  ssl_key_file = '/run/secrets/stackrox.io/certs/server.key'
+
+                  shared_buffers = '3GB' # changed from 750MB
+                  work_mem = '4MB'
+                  maintenance_work_mem = '64MB'
+                  autovacuum_work_mem = '96MB'
+                  dynamic_shared_memory_type = 'posix'
+                  max_wal_size = '2GB'
+                  min_wal_size = '64MB'
+                  autovacuum_max_workers = 3
+
+                  log_min_duration_statement = '2min'
+                  log_autovacuum_min_duration = '1s'
+                  log_checkpoints = on
+                  log_connections = on
+                  log_disconnections = on
+                  log_lock_waits = on
+                  log_parameter_max_length = 0
+                  log_temp_files = 2048
+                  log_timezone = 'UTC'
+                  log_line_prefix = '%m [%p] user=%u db=%d ' # Quotes: "literal"; backslashes: \path\\segment
+                  datestyle = 'iso, dmy'
+                  timezone = 'UTC'
+                  lc_messages = 'C'
+                  lc_monetary = 'C'
+                  lc_numeric = 'C'
+                  lc_time = 'C'
+                  default_text_search_config = 'pg_catalog.simple'
+                  shared_preload_libraries = 'pg_stat_statements'
+      - equal:
+          path: spec.scannerV4.db.resources
+          value:
+            requests:
+              cpu: 250m
+              memory: 12Gi
+            limits:
+              memory: 12Gi
+      - equal:
+          path: spec.overlays[0].name
+          value: central
+      - equal:
+          path: spec.overlays[1].name
+          value: scanner-v4-indexer
+      - equal:
+          path: spec.overlays[2].name
+          value: scanner-v4-matcher
+      - equal:
+          path: spec.overlays[3]
+          value:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: scanner-v4-db
+            patches:
+              - path: spec.template.spec.containers[name:db].resources.limits.cpu
+                value: null
+              - path: spec.template.spec.containers[name:cert-watcher].resources.limits.cpu
+                value: null
+              - path: spec.template.spec.initContainers[name:init-db].resources.limits.cpu
+                value: null
+              - path: spec.template.metadata.annotations.openshift\.io/required-scc
+                value: nonroot-v2
+
+  - it: should preserve absent trailing newline without evaluating config as a template
+    set:
+      scannerV4Enabled: true
+      scannerV4DbPostgresConfig: &no-newline |-
+        # "quotes", 'quotes', equals=a=b, \backslash\\, and {{ not.a.template }}
+
+        shared_buffers = '1GB'
+    asserts:
+      - equal:
+          path: spec.overlays[4].patches[0].verbatim
+          value: *no-newline
+      - notExists:
+          path: spec.overlays[4].patches[0].value
+
+  - it: should preserve indentation and multiple trailing newlines
+    values:
+      - fixtures/scanner-v4-db-postgres-config-whitespace.yaml
+    asserts:
+      - equal:
+          path: spec.overlays[4].patches[0].verbatim
+          value: "# comment with \"quotes\" and \\backslashes\\\\\n  shared_buffers = '1GB'\n\n\n"
+
+  - it: should coexist with shared-memory override and preserve native DB customization
+    values:
+      - fixtures/scanner-v4-db-postgres-config.yaml
+    set:
+      scannerV4DbSharedMemorySizeLimit: 2Gi
+      scannerV4DbPriority: 10
+      scannerV4DbVolumeSize: 50Gi
+      scannerV4DbNodeSelector:
+        synthetic-node: db
+    asserts:
+      - lengthEqual:
+          path: spec.overlays
+          count: 5
+      - lengthEqual:
+          path: spec.overlays[3].patches
+          count: 6
+      - contains:
+          path: spec.overlays[3].patches
+          content:
+            path: spec.template.spec.priorityClassName
+            value: '"NAMESPACE-scanner-v4-db-10"'
+      - contains:
+          path: spec.overlays[3].patches
+          content:
+            path: spec.template.spec.volumes[name:shared-memory].emptyDir.sizeLimit
+            value: 2Gi
+      - equal:
+          path: spec.scannerV4.db.resources
+          value:
+            requests:
+              cpu: 250m
+              memory: 12Gi
+            limits:
+              memory: 12Gi
+      - equal:
+          path: spec.scannerV4.db.persistence.persistentVolumeClaim.size
+          value: 50Gi
+      - equal:
+          path: spec.scannerV4.db.nodeSelector
+          value:
+            synthetic-node: db
+      - equal:
+          path: spec.overlays[4].name
+          value: scanner-v4-db-config
+      - lengthEqual:
+          path: spec.overlays[4].patches
+          count: 1

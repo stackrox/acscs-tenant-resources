@@ -124,6 +124,9 @@ scannerV4DbResources: # Scanner V4 db resources
     memory: "4Gi"
 scannerV4DbVolumeSize: "" # empty string uses the default value set by central CRD
 scannerV4DbSharedMemorySizeLimit: "" # empty string preserves the operator's shared-memory size
+# Optional full /etc/stackrox.d/config/postgresql.conf replacement (not a merge).
+# Empty value preserves the default config.
+scannerV4DbPostgresConfig: ""
 scannerV4DbTolerations:
   - key: "node.kubernetes.io/not-ready"
     operator: "Exists"
